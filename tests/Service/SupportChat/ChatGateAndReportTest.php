@@ -146,6 +146,24 @@ class ChatGateAndReportTest extends TestCase
         self::assertSame($short, ChatAssistantService::capProductLines($short));
     }
 
+    public function testAddsCategoryLinkWhenReplyHasNone(): void
+    {
+        $reply = "У нас є 5 серій вазонів:\n• Куб — 360–15 180 грн\n\nЗамовити можна на сайті за посиланням вище або в менеджера:";
+        self::assertSame(
+            "У нас є 5 серій вазонів:\n• Куб — 360–15 180 грн\n\nУсі моделі: https://artbeton.market/uk/product/category/planter\n\nЗамовити можна на сайті за посиланням вище або в менеджера:",
+            ChatAssistantService::ensureCatalogLink($reply),
+        );
+
+        $other = "Є різні вироби.\nЗамовити можна на сайті за посиланням вище або в менеджера:";
+        self::assertStringContainsString("Усі моделі: https://artbeton.market/uk/product\n", ChatAssistantService::ensureCatalogLink($other));
+
+        $linked = "• Лавка — 100 грн — https://artbeton.market/uk/product/view/64\nЗамовити можна на сайті за посиланням вище або в менеджера:";
+        self::assertSame($linked, ChatAssistantService::ensureCatalogLink($linked));
+
+        $order = "ФБС 24.6.6 — 4 070 грн\nЗамовити й прорахувати доставку — у менеджера:";
+        self::assertSame($order, ChatAssistantService::ensureCatalogLink($order));
+    }
+
     public function testCapDropsOrphanedSubheader(): void
     {
         $items = [];

@@ -105,7 +105,7 @@ class ChatAssistantService
 
         $suggestOperator = str_contains($text, self::OPERATOR_SENTINEL);
         $contacts = str_contains($text, self::CONTACTS_SENTINEL);
-        $reply = self::capProductLines(self::stripCompetitors($this->stripMarkdown(str_replace([self::OPERATOR_SENTINEL, self::CONTACTS_SENTINEL], '', $text))));
+        $reply = self::ensureCatalogLink(self::capProductLines(self::stripCompetitors($this->stripMarkdown(str_replace([self::OPERATOR_SENTINEL, self::CONTACTS_SENTINEL], '', $text)))));
 
         if ('' === $reply) {
             $fallback = $this->operatorFallback();
@@ -180,6 +180,45 @@ class ChatAssistantService
         }
 
         return trim((string) preg_replace("/\n{3,}/u", "\n\n", implode("\n", $out)));
+    }
+
+    private const CATEGORY_KEYWORDS = [
+        'вазон' => 'planter',
+        'урн' => 'urns',
+        'лав' => 'benches',
+        'стіл' => 'tables',
+        'стол' => 'tables',
+        'умивальн' => 'sinks',
+        'раковин' => 'sinks',
+        'обмежувач' => 'traffic-barriers',
+        'півсфер' => 'traffic-barriers',
+    ];
+
+    /**
+     * Відповідь про товари сайту без жодного посилання (модель підсумувала серії) —
+     * перед закликом додається «Усі моделі» на категорію, про яку йдеться, або на каталог.
+     */
+    public static function ensureCatalogLink(string $text, string $base = 'https://artbeton.market'): string
+    {
+        if (!str_contains($text, 'Замовити можна на сайті') || str_contains($text, $base.'/uk/product')) {
+            return $text;
+        }
+
+        $url = $base.'/uk/product';
+        foreach (self::CATEGORY_KEYWORDS as $word => $slug) {
+            if (preg_match('/(?<!\p{L})'.$word.'/iu', $text)) {
+                $url = $base.'/uk/product/category/'.$slug;
+                break;
+            }
+        }
+
+        $lines = preg_split('/\R/u', $text) ?: [];
+        $last = array_pop($lines);
+        $lines[] = 'Усі моделі: '.$url;
+        $lines[] = '';
+        $lines[] = (string) $last;
+
+        return trim((string) preg_replace("/\n{3,}/u", "\n\n", implode("\n", $lines)));
     }
 
     /**
@@ -268,6 +307,8 @@ class ChatAssistantService
               підходящих позицій більше — обери 8 найрелевантніших (різні моделі/розміри) і ОБОВʼЯЗКОВО додай
               рядок «Усі моделі: <посилання на категорію з каталогу>».
               Не пиши розмитого «куби й інші моделі» — або назви позицію з ціною, або не згадуй.
+            - Навіть коли підсумовуєш серії чи діапазон цін без переліку товарів — ОБОВʼЯЗКОВО дай рядок
+              «Усі моделі: <посилання на категорію з каталогу>», щоб клієнт міг перейти на сайт.
             - Посилання — ТІЛЬКИ ті URL, що дослівно є в каталозі чи базі знань. Ніколи не складай і не
               вгадуй адреси сторінок. Пиши URL звичайним текстом (без Markdown, без [текст](url)).
             - Не вказуй одиницю ціни (шт., м², комплект), якщо її немає в каталозі.
